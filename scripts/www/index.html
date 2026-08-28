@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>地图收租管理</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; overflow: hidden; }
+
+  /* ===== 顶部栏 ===== */
+  .topbar {
+    height: 48px; background: linear-gradient(135deg, #1a73e8, #4285f4); color: #fff;
+    display: flex; align-items: center; padding: 0 14px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.12); position: relative; z-index: 100;
+  }
+  .topbar .logo { font-size: 16px; font-weight: 700; flex: 1; display: flex; align-items: center; gap: 6px; }
+  .topbar .logo span { font-size: 18px; }
+  .topbar .icon-btn {
+    width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.18);
+    border: none; color: #fff; font-size: 16px; cursor: pointer; display: flex;
+    align-items: center; justify-content: center; transition: .2s;
+  }
+  .topbar .icon-btn:active { background: rgba(255,255,255,.35); transform: scale(.92); }
+
+  /* ===== Tab 导航 ===== */
+  .tab-nav {
+    display: flex; background: #fff; border-bottom: 1px solid #e8e8e8;
+    box-shadow: 0 1px 3px rgba(0,0,0,.04); position: relative; z-index: 99;
+  }
+  .tab-nav .tab-item {
+    flex: 1; text-align: center; padding: 11px 0; font-size: 14px; color: #888;
+    cursor: pointer; position: relative; transition: .2s; font-weight: 500;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+  }
+  .tab-nav .tab-item .tab-icon { font-size: 15px; }
+  .tab-nav .tab-item.active { color: #1a73e8; font-weight: 700; }
+  .tab-nav .tab-item.active::after {
+    content: ''; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 28px; height: 3px; background: #1a73e8; border-radius: 2px;
+  }
+
+  /* ===== 页面容器 ===== */
+  .page-container { height: calc(100vh - 48px - 44px); position: relative; overflow: hidden; }
+  .page { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .page.active { display: block; }
+
+  /* ===== 地图页 ===== */
+  #page-map { overflow: hidden; }
+  #mapContainer { width: 100%; height: 100%; }
+  .map-hint {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,.65); color: #fff; padding: 7px 16px; border-radius: 20px;
+    font-size: 12px; z-index: 10; pointer-events: none; white-space: nowrap;
+    animation: fadeInOut 4s ease;
+  }
+  @keyframes fadeInOut { 0%{opacity:0} 15%{opacity:1} 85%{opacity:1} 100%{opacity:0} }
+
+  .locate-btn {
+    position: absolute; right: 14px; bottom: 24px; z-index: 10;
+    width: 46px; height: 46px; border-radius: 50%; background: #fff;
+    box-shadow: 0 3px 12px rgba(0,0,0,.18); border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; font-size: 22px;
+    transition: .2s;
+  }
+  .locate-btn:active { transform: scale(.9); background: #f0f7ff; }
+  .locate-btn.loading { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 地图占位 */
+  .map-placeholder {
+    width: 100%; height: 100%; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; color: #999;
+    background: linear-gradient(135deg, #e8f0fe, #f0f4ff);
+  }
+  .map-placeholder .ph-icon { font-size: 56px; }
+  .map-placeholder .ph-text { font-size: 14px; text-align: center; padding: 0 30px; line-height: 1.6; }
+
+  /* ===== 标点列表页 ===== */
+  #page-list { background: #f5f6f8; padding: 12px; }
+  .list-header {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+  }
+  .list-header .count { font-size: 13px; color: #888; }
+  .list-header .count b { color: #1a73e8; font-size: 16px; }
+
+  .marker-card {
+    background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 10px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.06); cursor: pointer; transition: .15s;
+    border-left: 4px solid #1a73e8;
+  }
+  .marker-card:active { transform: scale(.98); background: #f8faff; }
+  .marker-card .card-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+  .marker-card .card-name { font-size: 15px; font-weight: 700; color: #222; flex: 1; }
+  .marker-card .card-rent { font-size: 14px; font-weight: 700; color: #e65100; white-space: nowrap; margin-left: 8px; }
+  .marker-card .card-info { font-size: 12px; color: #777; line-height: 1.8; }
+  .marker-card .card-info .row { display: flex; align-items: center; gap: 4px; }
+  .marker-card .card-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #eee; }
+  .marker-card .cycle-badge {
+    display: inline-flex; align-items: center; gap: 4px; background: #e8f5e9; color: #2e7d32;
+    padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 600;
+  }
+  .marker-card .card-actions { display: flex; gap: 6px; }
+  .marker-card .card-actions button {
+    font-size: 12px; padding: 5px 12px; border: 1px solid #e0e0e0; background: #fff;
+    border-radius: 6px; cursor: pointer; color: #555; transition: .15s;
+  }
+  .marker-card .card-actions button:active { transform: scale(.93); }
+  .marker-card .card-actions .btn-edit { color: #1a73e8; border-color: #bbdefb; }
+  .marker-card .card-actions .btn-del { color: #e53935; border-color: #ffcdd2; }
+
+  .empty-state {
+    text-align: center; padding: 60px 20px; color: #bbb;
+  }
+  .empty-state .es-icon { font-size: 60px; margin-bottom: 12px; }
+  .empty-state .es-text { font-size: 14px; line-height: 1.8; }
+
+  /* ===== 日历页 ===== */
+  #page-calendar { background: #fff; padding: 14px; }
+  .cal-nav {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
+  }
+  .cal-nav button {
+    width: 36px; height: 36px; border: 1px solid #e0e0e0; background: #fff; border-radius: 8px;
+    cursor: pointer; font-size: 18px; color: #555; display: flex; align-items: center; justify-content: center;
+  }
+  .cal-nav button:active { background: #f0f7ff; border-color: #1a73e8; color: #1a73e8; }
+  .cal-nav .cal-title { font-size: 17px; font-weight: 700; color: #222; }
+  .cal-today-btn { font-size: 12px !important; width: auto !important; padding: 0 12px !important; }
+
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .cal-grid .wk { text-align: center; font-size: 12px; color: #aaa; padding: 8px 0; font-weight: 600; }
+  .cal-grid .wk.wk-end { color: #e57373; }
+  .cal-grid .cell {
+    aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 14px; color: #333; cursor: pointer; border-radius: 8px; position: relative; transition: .15s;
+  }
+  .cal-grid .cell:active { background: #e3f2fd; }
+  .cal-grid .cell.other { color: #ccc; }
+  .cal-grid .cell.today { background: #1a73e8; color: #fff; font-weight: 700; }
+  .cal-grid .cell.rent { background: #fff3e0; color: #e65100; font-weight: 600; }
+  .cal-grid .cell.rent.today { background: #1a73e8; color: #fff; }
+  .cal-grid .cell .dot { width: 5px; height: 5px; border-radius: 50%; background: #ff9800; margin-top: 2px; }
+  .cal-grid .cell.today .dot { background: #fff; }
+
+  .cal-legend {
+    display: flex; gap: 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #f0f0f0;
+    font-size: 11px; color: #999;
+  }
+  .cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .cal-legend .lg-t i { background: #1a73e8; }
+  .cal-legend .lg-r i { background: #fff3e0; border: 1px solid #ff9800; }
+
+  .upcoming-list { margin-top: 16px; }
+  .upcoming-list h4 { font-size: 14px; color: #333; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+  .upcoming-item {
+    display: flex; align-items: center; padding: 10px 12px; background: #f8f9fb; border-radius: 8px;
+    margin-bottom: 6px; cursor: pointer;
+  }
+  .upcoming-item:active { background: #eef3ff; }
+  .upcoming-item .date-box {
+    width: 44px; text-align: center; margin-right: 12px; flex-shrink: 0;
+  }
+  .upcoming-item .date-box .mon { font-size: 10px; color: #888; }
+  .upcoming-item .date-box .day { font-size: 18px; font-weight: 700; color: #1a73e8; }
+  .upcoming-item .ui-info { flex: 1; min-width: 0; }
+  .upcoming-item .ui-name { font-size: 13px; font-weight: 600; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .upcoming-item .ui-detail { font-size: 11px; color: #999; margin-top: 2px; }
+
+  /* ===== 弹窗 ===== */
+  .modal-mask {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,.5); z-index: 1000; align-items: flex-end; justify-content: center;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    background: #fff; width: 100%; max-width: 500px; max-height: 92vh; border-radius: 16px 16px 0 0;
+    display: flex; flex-direction: column; overflow: hidden; animation: slideUp .25s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .modal-header {
+    padding: 14px 18px; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center;
+    justify-content: space-between; flex-shrink: 0;
+  }
+  .modal-header h3 { font-size: 16px; color: #222; font-weight: 700; }
+  .modal-header .close {
+    width: 30px; height: 30px; border-radius: 50%; border: none; background: #f5f5f5;
+    font-size: 16px; color: #888; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .modal-body { padding: 16px 18px; overflow-y: auto; flex: 1; -webkit-overflow-scrolling: touch; }
+  .modal-footer {
+    padding: 12px 18px; border-top: 1px solid #f0f0f0; display: flex; gap: 10px; flex-shrink: 0;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .form-group { margin-bottom: 14px; }
+  .form-group label { display: block; font-size: 13px; color: #555; margin-bottom: 6px; font-weight: 600; }
+  .form-group label .req { color: #e53935; }
+  .form-group input, .form-group select, .form-group textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid #e0e0e0; border-radius: 8px; font-size: 14px;
+    outline: none; transition: .2s; background: #fafafa; font-family: inherit;
+  }
+  .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+    border-color: #1a73e8; background: #fff; box-shadow: 0 0 0 3px rgba(26,115,232,.1);
+  }
+  .form-group textarea { resize: vertical; min-height: 70px; }
+  .form-row { display: flex; gap: 10px; }
+  .form-row .form-group { flex: 1; }
+
+  .btn {
+    flex: 1; padding: 11px; border-radius: 8px; cursor: pointer; font-size: 14px; border: 1px solid #e0e0e0;
+    background: #fff; color: #555; transition: .15s; font-weight: 600; font-family: inherit;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+  .btn-danger { color: #e53935; border-color: #ffcdd2; }
+
+  /* 收租日详情 */
+  .rent-day-summary {
+    background: linear-gradient(135deg, #e8f5e9, #c8e6c9); border-radius: 10px; padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+  .rent-day-summary .rds-title { font-size: 13px; color: #2e7d32; margin-bottom: 4px; }
+  .rent-day-summary .rds-amount { font-size: 22px; font-weight: 800; color: #1b5e20; }
+  .rent-day-summary .rds-count { font-size: 12px; color: #388e3c; margin-top: 2px; }
+
+  .rent-item-card {
+    border: 1px solid #eee; border-radius: 10px; padding: 12px; margin-bottom: 8px;
+    display: flex; align-items: center;
+  }
+  .rent-item-card .ric-main { flex: 1; min-width: 0; }
+  .rent-item-card .ric-name { font-size: 14px; font-weight: 700; color: #222; }
+  .rent-item-card .ric-detail { font-size: 11px; color: #999; margin-top: 3px; line-height: 1.5; }
+  .rent-item-card .ric-rent { font-size: 15px; font-weight: 700; color: #e65100; margin-right: 10px; white-space: nowrap; }
+  .rent-item-card .ric-actions { display: flex; flex-direction: column; gap: 5px; }
+  .rent-item-card .ric-actions button {
+    font-size: 11px; padding: 4px 10px; border-radius: 5px; border: 1px solid; cursor: pointer; white-space: nowrap;
+  }
+  .rent-item-card .ric-actions .btn-e { color: #1a73e8; border-color: #bbdefb; background: #fff; }
+  .rent-item-card .ric-actions .btn-l { color: #666; border-color: #ddd; background: #fff; }
+
+  /* API Key 弹窗 */
+  .api-tip {
+    font-size: 12px; color: #666; line-height: 1.7; background: #f5f7fa; padding: 12px;
+    border-radius: 8px; margin-bottom: 14px;
+  }
+  .api-tip a { color: #1a73e8; text-decoration: none; }
+
+  /* Toast */
+  .toast {
+    position: fixed; top: 70px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,.78); color: #fff; padding: 9px 20px; border-radius: 8px;
+    font-size: 13px; z-index: 2000; opacity: 0; transition: .25s; pointer-events: none; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+
+  /* 信息窗口 */
+  .info-win { padding: 6px 4px; min-width: 200px; }
+  .info-win .iw-name { font-size: 15px; font-weight: 700; color: #1a73e8; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #eee; }
+  .info-win .iw-row { font-size: 12px; color: #555; line-height: 1.9; }
+  .info-win .iw-row b { color: #333; display: inline-block; min-width: 52px; }
+  .info-win .iw-btns { margin-top: 10px; display: flex; gap: 8px; }
+  .info-win .iw-btns button { font-size: 12px; padding: 5px 14px; border-radius: 6px; border: 1px solid; cursor: pointer; }
+  .info-win .iw-btns .iw-edit { color: #1a73e8; border-color: #bbdefb; background: #fff; }
+  .info-win .iw-btns .iw-del { color: #e53935; border-color: #ffcdd2; background: #fff; }
+
+  /* 手机端适配 */
+  @media (max-width: 480px) {
+    .topbar { height: 44px; padding: 0 12px; }
+    .topbar .logo { font-size: 15px; }
+    .tab-nav .tab-item { padding: 10px 0; font-size: 13px; }
+    .tab-nav .tab-item .tab-icon { font-size: 14px; }
+    .page-container { height: calc(100vh - 44px - 40px); }
+    .modal { border-radius: 14px 14px 0 0; max-height: 90vh; }
+    .modal-header { padding: 12px 16px; }
+    .modal-body { padding: 14px 16px; }
+    .modal-footer { padding: 10px 16px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+    .form-group input, .form-group select, .form-group textarea { padding: 9px 11px; font-size: 15px; }
+    .cal-grid .cell { font-size: 13px; }
+    .marker-card { padding: 12px; }
+    .locate-btn { width: 42px; height: 42px; font-size: 20px; bottom: 20px; right: 12px; }
+  }
+
+  @media (min-width: 768px) {
+    .modal-mask { align-items: center; }
+    .modal { border-radius: 14px; max-width: 480px; max-height: 85vh; }
+    .page-container { height: calc(100vh - 48px - 44px); }
+  }
+</style>
+</head>
+<body>
+
+<!-- 顶部栏 -->
+<div class="topbar">
+  <div class="logo"><span>🗺️</span> 地图收租管理</div>
+  <button class="icon-btn" onclick="openApiKeyModal()" title="API密钥">🔑</button>
+</div>
+
+<!-- Tab 导航 -->
+<div class="tab-nav">
+  <div class="tab-item active" data-page="map" onclick="switchPage('map')">
+    <span class="tab-icon">📍</span> 地图
+  </div>
+  <div class="tab-item" data-page="list" onclick="switchPage('list')">
+    <span class="tab-icon">📋</span> 标点
+  </div>
+  <div class="tab-item" data-page="calendar" onclick="switchPage('calendar')">
+    <span class="tab-icon">📅</span> 日历
+  </div>
+</div>
+
+<!-- 页面容器 -->
+<div class="page-container">
+
+  <!-- 地图页 -->
+  <div class="page active" id="page-map">
+    <div id="mapContainer"></div>
+    <div class="map-hint" id="mapHint">💡 点击地图任意位置添加标点</div>
+    <button class="locate-btn" id="locateBtn" onclick="locateMe()" title="定位到我的位置">📍</button>
+  </div>
+
+  <!-- 标点列表页 -->
+  <div class="page" id="page-list">
+    <div class="list-header">
+      <div class="count">共 <b id="markerCount">0</b> 个标点</div>
+    </div>
+    <div id="markerList"></div>
+  </div>
+
+  <!-- 日历页 -->
+  <div class="page" id="page-calendar">
+    <div class="cal-nav">
+      <button onclick="changeMonth(-1)">‹</button>
+      <div class="cal-title" id="calTitle"></div>
+      <button class="cal-today-btn" onclick="goToday()">今天</button>
+      <button onclick="changeMonth(1)">›</button>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-legend">
+      <span class="lg-t"><i></i>今天</span>
+      <span class="lg-r"><i></i>有收租</span>
+    </div>
+    <div class="upcoming-list" id="upcomingList"></div>
+  </div>
+
+</div>
+
+<!-- 标点编辑弹窗 -->
+<div class="modal-mask" id="markerModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="markerModalTitle">添加标点</h3>
+      <button class="close" onclick="closeMarkerModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="markerId">
+      <div class="form-group">
+        <label>标点名称 <span class="req">*</span></label>
+        <input type="text" id="mName" placeholder="如：阳光小区3栋501">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>经度</label>
+          <input type="text" id="mLng" placeholder="点击地图自动获取">
+        </div>
+        <div class="form-group">
+          <label>纬度</label>
+          <input type="text" id="mLat" placeholder="点击地图自动获取">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>详细地址</label>
+        <input type="text" id="mAddress" placeholder="详细地址">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>租客姓名</label>
+          <input type="text" id="mTenant" placeholder="租客姓名">
+        </div>
+        <div class="form-group">
+          <label>联系电话</label>
+          <input type="text" id="mPhone" placeholder="联系电话">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>月租金（元）</label>
+          <input type="number" id="mRent" placeholder="0" min="0">
+        </div>
+        <div class="form-group">
+          <label>押金（元）</label>
+          <input type="number" id="mDeposit" placeholder="0" min="0">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>收租周期</label>
+        <select id="mCycleType" onchange="toggleCycleInput()">
+          <option value="none">不设置收租</option>
+          <option value="monthly">每月某日</option>
+          <option value="days">每隔多少天</option>
+          <option value="months">每间隔多少月某日</option>
+        </select>
+      </div>
+
+      <!-- 每月某日 -->
+      <div class="cycle-panel" id="panel-monthly">
+        <div class="form-row">
+          <div class="form-group">
+            <label>每月几号（1-31）</label>
+            <input type="number" id="mMonthlyDay" min="1" max="31" value="1">
+          </div>
+          <div class="form-group">
+            <label>起始年月</label>
+            <input type="month" id="mStartMonth">
+          </div>
+        </div>
+      </div>
+
+      <!-- 每隔多少天 -->
+      <div class="cycle-panel" id="panel-days" style="display:none">
+        <div class="form-row">
+          <div class="form-group">
+            <label>每隔多少天</label>
+            <input type="number" id="mDaysInterval" min="1" value="30">
+          </div>
+          <div class="form-group">
+            <label>起始日期</label>
+            <input type="date" id="mStartDate">
+          </div>
+        </div>
+      </div>
+
+      <!-- 每间隔多少月某日 -->
+      <div class="cycle-panel" id="panel-months" style="display:none">
+        <div class="form-row">
+          <div class="form-group">
+            <label>每隔几个月</label>
+            <input type="number" id="mMonthInterval" min="1" max="36" value="3" placeholder="如3=每季度">
+          </div>
+          <div class="form-group">
+            <label>当月几号</label>
+            <input type="number" id="mMonthDay" min="1" max="31" value="1">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>起始年月</label>
+          <input type="month" id="mMonthStart">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>备注信息</label>
+        <textarea id="mRemark" placeholder="其他备注信息..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeMarkerModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveMarker()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 收租日详情弹窗 -->
+<div class="modal-mask" id="rentDayModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="rentDayTitle">收租日详情</h3>
+      <button class="close" onclick="closeRentDayModal()">✕</button>
+    </div>
+    <div class="modal-body" id="rentDayBody"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeRentDayModal()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- API Key 弹窗 -->
+<div class="modal-mask" id="apiKeyModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>高德地图 API 密钥</h3>
+      <button class="close" onclick="closeApiKeyModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="api-tip">
+        请前往 <a href="https://console.amap.com/dev/key/app" target="_blank">高德开放平台</a> 申请「Web端(JS API)」密钥。<br>
+        密钥仅保存在本地浏览器，不会上传任何服务器。
+      </div>
+      <div class="form-group">
+        <label>API Key</label>
+        <input type="text" id="apiKey" placeholder="请输入高德地图 JS API Key">
+      </div>
+      <div class="form-group">
+        <label>安全密钥（可选）</label>
+        <input type="text" id="apiSecCode" placeholder="2021年12月后申请的Key需填写">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeApiKeyModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveApiKey()">保存并加载</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ==================== 全局状态 ====================
+let map = null;
+let markers = [];
+let markerMap = {};
+let infoWindowMap = {};
+let calYear, calMonth;
+let pendingLngLat = null;
+let currentPage = 'map';
+
+// ==================== 工具 ====================
+function uid() { return 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2,7); }
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+function loadMarkers() {
+  try { markers = JSON.parse(localStorage.getItem('rent_markers') || '[]'); } catch(e) { markers = []; }
+}
+function saveMarkers() { localStorage.setItem('rent_markers', JSON.stringify(markers)); }
+function formatDate(d) {
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+
+// ==================== 页面切换 ====================
+function switchPage(page) {
+  currentPage = page;
+  document.querySelectorAll('.tab-nav .tab-item').forEach(t => {
+    t.classList.toggle('active', t.dataset.page === page);
+  });
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  if (page === 'list') renderMarkerList();
+  if (page === 'calendar') renderCalendar();
+  // 地图页切换时重设大小
+  if (page === 'map' && map) {
+    setTimeout(() => map.resize && map.resize(), 100);
+  }
+}
+
+// ==================== 地图初始化 ====================
+function getApiConfig() {
+  return {
+    key: localStorage.getItem('amap_key') || '',
+    secCode: localStorage.getItem('amap_seccode') || ''
+  };
+}
+
+function initMap() {
+  const cfg = getApiConfig();
+  const container = document.getElementById('mapContainer');
+
+  if (!cfg.key) {
+    container.innerHTML = '<div class="map-placeholder"><div class="ph-icon">🗺️</div>' +
+      '<div class="ph-text">请先设置高德地图 API 密钥<br>点击右上角 🔑 按钮</div></div>';
+    return;
+  }
+
+  if (cfg.secCode) window._AMapSecurityConfig = { securityJsCode: cfg.secCode };
+
+  const existing = document.getElementById('amap-script');
+  if (existing) existing.remove();
+
+  const script = document.createElement('script');
+  script.id = 'amap-script';
+  script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + cfg.key + '&plugin=AMap.Geolocation,AMap.ToolBar,AMap.Scale';
+  script.onload = () => {
+    container.innerHTML = '';
+    map = new AMap.Map('mapContainer', { zoom: 12, center: [116.397428, 39.90923], viewMode: '2D' });
+    map.addControl(new AMap.ToolBar({ position: 'RB' }));
+    map.addControl(new AMap.Scale());
+    map.on('click', (e) => {
+      pendingLngLat = [e.lnglat.getLng(), e.lnglat.getLat()];
+      openMarkerModal(null, pendingLngLat);
+    });
+    renderAllMarkers();
+    toast('地图加载成功');
+  };
+  script.onerror = () => {
+    container.innerHTML = '<div class="map-placeholder"><div class="ph-icon">⚠️</div>' +
+      '<div class="ph-text">地图加载失败，请检查 API 密钥是否正确<br>点击右上角 🔑 重新设置</div></div>';
+  };
+  document.head.appendChild(script);
+}
+
+// ==================== 自定义标记（SVG，无图片损坏问题） ====================
+function createMarkerContent(name) {
+  const safeName = name.replace(/[<>&"']/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
+  return '<div style="position:relative;display:flex;flex-direction:column;align-items:center;transform:translateY(-6px);">' +
+    '<div style="background:#1a73e8;color:#fff;padding:2px 9px;border-radius:10px;font-size:11px;' +
+    'white-space:nowrap;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.2);margin-bottom:2px;max-width:120px;' +
+    'overflow:hidden;text-overflow:ellipsis;">' + safeName + '</div>' +
+    '<svg width="28" height="36" viewBox="0 0 28 36" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+    '<path d="M14 0C6.27 0 0 6.27 0 14c0 10.5 14 22 14 22s14-11.5 14-22C28 6.27 21.73 0 14 0z" fill="#1a73e8" stroke="#fff" stroke-width="2"/>' +
+    '<circle cx="14" cy="14" r="5" fill="#fff"/>' +
+    '</svg></div>';
+}
+
+// ==================== 标点渲染 ====================
+function renderAllMarkers() {
+  Object.values(markerMap).forEach(m => map && map.remove(m));
+  markerMap = {}; infoWindowMap = {};
+  markers.forEach(m => renderMarkerOnMap(m));
+}
+
+function renderMarkerOnMap(m) {
+  if (!map) return;
+  const marker = new AMap.Marker({
+    position: [m.lng, m.lat],
+    content: createMarkerContent(m.name),
+    offset: new AMap.Pixel(-14, -36),
+    anchor: 'bottom-center',
+    map: map
+  });
+
+  const infoWindow = new AMap.InfoWindow({
+    content: buildInfoWindow(m),
+    offset: new AMap.Pixel(0, -40)
+  });
+
+  marker.on('click', () => infoWindow.open(map, marker.getPosition()));
+  markerMap[m.id] = marker;
+  infoWindowMap[m.id] = infoWindow;
+}
+
+function buildInfoWindow(m) {
+  const cycleText = getCycleText(m);
+  return '<div class="info-win">' +
+    '<div class="iw-name">' + (m.name||'未命名') + '</div>' +
+    '<div class="iw-row"><b>地址</b>' + (m.address||'未填写') + '</div>' +
+    '<div class="iw-row"><b>租客</b>' + (m.tenant||'未填写') + (m.phone?' ('+m.phone+')':'') + '</div>' +
+    '<div class="iw-row"><b>租金</b>' + (m.rent?m.rent+'元/月':'未设置') + '</div>' +
+    '<div class="iw-row"><b>周期</b>' + cycleText + '</div>' +
+    (m.remark?'<div class="iw-row"><b>备注</b>'+m.remark+'</div>':'') +
+    '<div class="iw-btns">' +
+    '<button class="iw-edit" onclick="editMarkerFromMap(\''+m.id+'\')">编辑</button>' +
+    '<button class="iw-del" onclick="deleteMarker(\''+m.id+'\')">删除</button>' +
+    '</div></div>';
+}
+
+function getCycleText(m) {
+  if (!m.cycleType || m.cycleType === 'none') return '未设置';
+  if (m.cycleType === 'monthly') return '每月' + (m.monthlyDay||1) + '号';
+  if (m.cycleType === 'days') return '每' + (m.daysInterval||30) + '天（自' + (m.startDate||'?') + '起）';
+  if (m.cycleType === 'months') return '每' + (m.monthInterval||3) + '个月的' + (m.monthDay||1) + '号';
+  return '未设置';
+}
+
+// ==================== 标点列表 ====================
+function renderMarkerList() {
+  document.getElementById('markerCount').textContent = markers.length;
+  const container = document.getElementById('markerList');
+  if (markers.length === 0) {
+    container.innerHTML = '<div class="empty-state"><div class="es-icon">📍</div>' +
+      '<div class="es-text">暂无标点<br>切换到「地图」页，点击地图任意位置添加</div></div>';
+    return;
+  }
+  container.innerHTML = markers.map(m => {
+    const cycleText = getCycleText(m);
+    const hasRent = m.cycleType && m.cycleType !== 'none';
+    return '<div class="marker-card" onclick="focusMarker(\''+m.id+'\')">' +
+      '<div class="card-top">' +
+        '<div class="card-name">' + (m.name||'未命名') + '</div>' +
+        (m.rent?'<div class="card-rent">¥'+m.rent+'</div>':'') +
+      '</div>' +
+      '<div class="card-info">' +
+        (m.address?'<div class="row">📍 '+m.address+'</div>':'') +
+        ((m.tenant||m.phone)?'<div class="row">👤 '+(m.tenant||'无')+(m.phone?' · '+m.phone:'')+'</div>':'') +
+      '</div>' +
+      '<div class="card-bottom">' +
+        (hasRent?'<span class="cycle-badge">🔄 '+cycleText+'</span>':'<span style="font-size:11px;color:#bbb">未设置收租</span>') +
+        '<div class="card-actions" onclick="event.stopPropagation()">' +
+          '<button class="btn-edit" onclick="editMarker(\''+m.id+'\')">编辑</button>' +
+          '<button class="btn-del" onclick="deleteMarker(\''+m.id+'\')">删除</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function focusMarker(id) {
+  const m = markers.find(x => x.id === id);
+  if (!m) return;
+  switchPage('map');
+  setTimeout(() => {
+    if (map) {
+      map.setZoomAndCenter(16, [m.lng, m.lat]);
+      if (markerMap[id] && infoWindowMap[id]) {
+        infoWindowMap[id].open(map, markerMap[id].getPosition());
+      }
+    }
+  }, 150);
+}
+
+// ==================== 标点增删改 ====================
+function openMarkerModal(editId, lngLat) {
+  document.getElementById('markerId').value = editId || '';
+  const now = new Date();
+  const todayStr = now.toISOString().slice(0,10);
+  const monthStr = now.toISOString().slice(0,7);
+
+  if (editId) {
+    const m = markers.find(x => x.id === editId);
+    if (!m) return;
+    document.getElementById('markerModalTitle').textContent = '编辑标点';
+    document.getElementById('mName').value = m.name || '';
+    document.getElementById('mLng').value = m.lng || '';
+    document.getElementById('mLat').value = m.lat || '';
+    document.getElementById('mAddress').value = m.address || '';
+    document.getElementById('mTenant').value = m.tenant || '';
+    document.getElementById('mPhone').value = m.phone || '';
+    document.getElementById('mRent').value = m.rent || '';
+    document.getElementById('mDeposit').value = m.deposit || '';
+    document.getElementById('mCycleType').value = m.cycleType || 'none';
+    document.getElementById('mMonthlyDay').value = m.monthlyDay || 1;
+    document.getElementById('mStartMonth').value = m.startMonth || monthStr;
+    document.getElementById('mDaysInterval').value = m.daysInterval || 30;
+    document.getElementById('mStartDate').value = m.startDate || todayStr;
+    document.getElementById('mMonthInterval').value = m.monthInterval || 3;
+    document.getElementById('mMonthDay').value = m.monthDay || 1;
+    document.getElementById('mMonthStart').value = m.monthStart || monthStr;
+    document.getElementById('mRemark').value = m.remark || '';
+  } else {
+    document.getElementById('markerModalTitle').textContent = '添加标点';
+    document.getElementById('mName').value = '';
+    document.getElementById('mLng').value = lngLat ? lngLat[0] : '';
+    document.getElementById('mLat').value = lngLat ? lngLat[1] : '';
+    document.getElementById('mAddress').value = '';
+    document.getElementById('mTenant').value = '';
+    document.getElementById('mPhone').value = '';
+    document.getElementById('mRent').value = '';
+    document.getElementById('mDeposit').value = '';
+    document.getElementById('mCycleType').value = 'monthly';
+    document.getElementById('mMonthlyDay').value = 1;
+    document.getElementById('mStartMonth').value = monthStr;
+    document.getElementById('mDaysInterval').value = 30;
+    document.getElementById('mStartDate').value = todayStr;
+    document.getElementById('mMonthInterval').value = 3;
+    document.getElementById('mMonthDay').value = 1;
+    document.getElementById('mMonthStart').value = monthStr;
+    document.getElementById('mRemark').value = '';
+  }
+  toggleCycleInput();
+  document.getElementById('markerModal').classList.add('show');
+}
+
+function closeMarkerModal() {
+  document.getElementById('markerModal').classList.remove('show');
+  pendingLngLat = null;
+}
+
+function toggleCycleInput() {
+  const type = document.getElementById('mCycleType').value;
+  document.getElementById('panel-monthly').style.display = type === 'monthly' ? 'block' : 'none';
+  document.getElementById('panel-days').style.display = type === 'days' ? 'block' : 'none';
+  document.getElementById('panel-months').style.display = type === 'months' ? 'block' : 'none';
+}
+
+function editMarker(id) { openMarkerModal(id); }
+function editMarkerFromMap(id) {
+  if (infoWindowMap[id]) infoWindowMap[id].close();
+  openMarkerModal(id);
+}
+
+function saveMarker() {
+  const id = document.getElementById('markerId').value;
+  const name = document.getElementById('mName').value.trim();
+  if (!name) { toast('请填写标点名称'); return; }
+  const lng = parseFloat(document.getElementById('mLng').value);
+  const lat = parseFloat(document.getElementById('mLat').value);
+  if (isNaN(lng) || isNaN(lat)) { toast('请填写有效经纬度，或点击地图选取'); return; }
+
+  const cycleType = document.getElementById('mCycleType').value;
+  const data = {
+    id: id || uid(),
+    name, lng, lat,
+    address: document.getElementById('mAddress').value.trim(),
+    tenant: document.getElementById('mTenant').value.trim(),
+    phone: document.getElementById('mPhone').value.trim(),
+    rent: parseFloat(document.getElementById('mRent').value) || 0,
+    deposit: parseFloat(document.getElementById('mDeposit').value) || 0,
+    cycleType,
+    monthlyDay: parseInt(document.getElementById('mMonthlyDay').value) || 1,
+    startMonth: document.getElementById('mStartMonth').value,
+    daysInterval: parseInt(document.getElementById('mDaysInterval').value) || 30,
+    startDate: document.getElementById('mStartDate').value,
+    monthInterval: parseInt(document.getElementById('mMonthInterval').value) || 3,
+    monthDay: parseInt(document.getElementById('mMonthDay').value) || 1,
+    monthStart: document.getElementById('mMonthStart').value,
+    remark: document.getElementById('mRemark').value.trim(),
+    createdAt: id ? (markers.find(x=>x.id===id)?.createdAt || Date.now()) : Date.now(),
+    updatedAt: Date.now()
+  };
+
+  if (id) {
+    const idx = markers.findIndex(x => x.id === id);
+    if (idx >= 0) markers[idx] = data;
+  } else {
+    markers.push(data);
+  }
+  saveMarkers();
+  renderAllMarkers();
+  closeMarkerModal();
+  toast(id ? '修改成功' : '添加成功');
+}
+
+function deleteMarker(id) {
+  if (!confirm('确定删除这个标点吗？')) return;
+  markers = markers.filter(x => x.id !== id);
+  saveMarkers();
+  renderAllMarkers();
+  if (currentPage === 'list') renderMarkerList();
+  if (currentPage === 'calendar') renderCalendar();
+  toast('已删除');
+}
+
+// ==================== 收租日期计算 ====================
+function getRentDatesForMonth(m, year, month) {
+  const dates = [];
+  if (!m.cycleType || m.cycleType === 'none') return dates;
+
+  // 每月某日
+  if (m.cycleType === 'monthly') {
+    if (m.startMonth) {
+      const [sy, sm] = m.startMonth.split('-').map(Number);
+      if (year < sy || (year === sy && month < sm)) return dates;
+    }
+    const day = Math.min(m.monthlyDay || 1, new Date(year, month, 0).getDate());
+    dates.push(new Date(year, month-1, day));
+  }
+
+  // 每隔多少天
+  if (m.cycleType === 'days') {
+    if (!m.startDate) return dates;
+    const start = new Date(m.startDate);
+    const interval = m.daysInterval || 30;
+    if (isNaN(start.getTime())) return dates;
+    const monthStart = new Date(year, month-1, 1);
+    const monthEnd = new Date(year, month, 0);
+    let cur = new Date(start);
+    if (cur < monthStart) {
+      const diff = Math.floor((monthStart - cur) / 86400000);
+      cur = new Date(start.getTime() + Math.floor(diff / interval) * interval * 86400000);
+    }
+    while (cur <= monthEnd) {
+      if (cur >= monthStart) dates.push(new Date(cur));
+      cur = new Date(cur.getTime() + interval * 86400000);
+    }
+  }
+
+  // 每间隔多少月某日
+  if (m.cycleType === 'months') {
+    const interval = m.monthInterval || 3;
+    const day = m.monthDay || 1;
+    let startY = year, startM = month;
+    if (m.monthStart) {
+      const [sy, sm] = m.monthStart.split('-').map(Number);
+      if (year < sy || (year === sy && month < sm)) return dates;
+      startY = sy; startM = sm;
+    }
+    // 计算从起始月到当前月的月数差
+    const monthDiff = (year - startY) * 12 + (month - startM);
+    if (monthDiff % interval === 0) {
+      const actualDay = Math.min(day, new Date(year, month, 0).getDate());
+      dates.push(new Date(year, month-1, actualDay));
+    }
+  }
+  return dates;
+}
+
+function getRentMapForMonth(year, month) {
+  const rentMap = {};
+  markers.forEach(m => {
+    getRentDatesForMonth(m, year, month).forEach(d => {
+      const key = formatDate(d);
+      if (!rentMap[key]) rentMap[key] = [];
+      rentMap[key].push(m);
+    });
+  });
+  return rentMap;
+}
+
+// ==================== 日历 ====================
+function initCalendar() {
+  const now = new Date();
+  calYear = now.getFullYear();
+  calMonth = now.getMonth() + 1;
+}
+
+function goToday() {
+  const now = new Date();
+  calYear = now.getFullYear();
+  calMonth = now.getMonth() + 1;
+  renderCalendar();
+}
+
+function changeMonth(delta) {
+  calMonth += delta;
+  if (calMonth > 12) { calMonth = 1; calYear++; }
+  if (calMonth < 1) { calMonth = 12; calYear--; }
+  renderCalendar();
+}
+
+function renderCalendar() {
+  document.getElementById('calTitle').textContent = calYear + '年' + calMonth + '月';
+  const grid = document.getElementById('calGrid');
+  const rentMap = getRentMapForMonth(calYear, calMonth);
+  const today = new Date();
+  const todayStr = formatDate(today);
+
+  const weekdays = ['日','一','二','三','四','五','六'];
+  let html = weekdays.map((w,i) => '<div class="wk'+(i===0||i===6?' wk-end':'')+'">'+w+'</div>').join('');
+
+  const firstDay = new Date(calYear, calMonth-1, 1).getDay();
+  const daysInMonth = new Date(calYear, calMonth, 0).getDate();
+  const daysInPrev = new Date(calYear, calMonth-1, 0).getDate();
+
+  for (let i = firstDay-1; i >= 0; i--) html += '<div class="cell other">'+(daysInPrev-i)+'</div>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ds = calYear+'-'+String(calMonth).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+    const hasRent = rentMap[ds];
+    const isToday = ds === todayStr;
+    let cls = 'cell';
+    if (isToday) cls += ' today';
+    if (hasRent) cls += ' rent';
+    html += '<div class="'+cls+'" onclick="openRentDay(\''+ds+'\')">'+d+(hasRent?'<div class="dot"></div>':'')+'</div>';
+  }
+  const total = firstDay + daysInMonth;
+  const remain = (7 - total % 7) % 7;
+  for (let d = 1; d <= remain; d++) html += '<div class="cell other">'+d+'</div>';
+  grid.innerHTML = html;
+
+  renderUpcoming(rentMap);
+}
+
+// 即将到来的收租
+function renderUpcoming(rentMap) {
+  const container = document.getElementById('upcomingList');
+  const today = new Date();
+  today.setHours(0,0,0,0);
+  const upcoming = [];
+  // 从今天开始往后找最近的收租日（最多6条）
+  const keys = Object.keys(rentMap).sort();
+  keys.forEach(k => {
+    const d = new Date(k);
+    if (d >= today) upcoming.push({ date: k, items: rentMap[k] });
+  });
+  // 如果本月没有了，看下月
+  if (upcoming.length === 0) {
+    let nextY = calYear, nextM = calMonth + 1;
+    if (nextM > 12) { nextM = 1; nextY++; }
+    const nextMap = getRentMapForMonth(nextY, nextM);
+    Object.keys(nextMap).sort().forEach(k => {
+      if (new Date(k) >= today) upcoming.push({ date: k, items: nextMap[k] });
+    });
+  }
+
+  if (upcoming.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = '<h4>⏰ 即将收租</h4>';
+  upcoming.slice(0, 6).forEach(u => {
+    const d = new Date(u.date);
+    const total = u.items.reduce((s,x) => s+(x.rent||0), 0);
+    html += '<div class="upcoming-item" onclick="openRentDay(\''+u.date+'\')">' +
+      '<div class="date-box"><div class="mon">'+(d.getMonth()+1)+'月</div><div class="day">'+d.getDate()+'</div></div>' +
+      '<div class="ui-info">' +
+        '<div class="ui-name">'+u.items.map(x=>x.name).join('、')+'</div>' +
+        '<div class="ui-detail">'+u.items.length+'个项目 · 合计¥'+total+'</div>' +
+      '</div></div>';
+  });
+  container.innerHTML = html;
+}
+
+function openRentDay(dateStr) {
+  const [y, m] = dateStr.split('-').map(Number);
+  const rentMap = getRentMapForMonth(y, m);
+  const list = rentMap[dateStr] || [];
+  document.getElementById('rentDayTitle').textContent = dateStr + ' 收租详情';
+  const body = document.getElementById('rentDayBody');
+
+  if (list.length === 0) {
+    body.innerHTML = '<div class="empty-state" style="padding:40px 20px"><div class="es-icon">📭</div><div class="es-text">该日无收租项目</div></div>';
+  } else {
+    const total = list.reduce((s,x) => s+(x.rent||0), 0);
+    body.innerHTML = '<div class="rent-day-summary">' +
+      '<div class="rds-title">当日应收租金</div>' +
+      '<div class="rds-amount">¥' + total + '</div>' +
+      '<div class="rds-count">共 ' + list.length + ' 个收租项目</div></div>' +
+      list.map(m => '<div class="rent-item-card">' +
+        '<div class="ric-main">' +
+          '<div class="ric-name">' + (m.name||'未命名') + '</div>' +
+          '<div class="ric-detail">' + (m.tenant||'无租客') + (m.phone?' · '+m.phone:'') + '<br>' + (m.address||'') + '</div>' +
+        '</div>' +
+        (m.rent?'<div class="ric-rent">¥'+m.rent+'</div>':'') +
+        '<div class="ric-actions">' +
+          '<button class="btn-e" onclick="closeRentDayModal();editMarker(\''+m.id+'\')">修改</button>' +
+          '<button class="btn-l" onclick="closeRentDayModal();focusMarker(\''+m.id+'\')">定位</button>' +
+        '</div></div>').join('');
+  }
+  document.getElementById('rentDayModal').classList.add('show');
+}
+
+function closeRentDayModal() {
+  document.getElementById('rentDayModal').classList.remove('show');
+}
+
+// ==================== 定位 ====================
+function locateMe() {
+  if (!map) { toast('地图未加载'); return; }
+  const btn = document.getElementById('locateBtn');
+  btn.classList.add('loading');
+  const geo = new AMap.Geolocation({
+    enableHighAccuracy: true, timeout: 10000, showButton: false,
+    showMarker: true, showCircle: true, panToLocation: true, zoomToAccuracy: true
+  });
+  geo.getCurrentPosition((status, result) => {
+    btn.classList.remove('loading');
+    if (status === 'complete') {
+      map.setZoomAndCenter(16, [result.position.lng, result.position.lat]);
+      toast('已定位到当前位置');
+    } else {
+      AMap.plugin('AMap.CitySearch', () => {
+        new AMap.CitySearch().getLocalCity((s, r) => {
+          if (s === 'complete' && r.bounds) { map.setBounds(r.bounds); toast('已定位到所在城市'); }
+          else toast('定位失败');
+        });
+      });
+    }
+  });
+}
+
+// ==================== API Key ====================
+function openApiKeyModal() {
+  const cfg = getApiConfig();
+  document.getElementById('apiKey').value = cfg.key;
+  document.getElementById('apiSecCode').value = cfg.secCode;
+  document.getElementById('apiKeyModal').classList.add('show');
+}
+function closeApiKeyModal() { document.getElementById('apiKeyModal').classList.remove('show'); }
+function saveApiKey() {
+  const key = document.getElementById('apiKey').value.trim();
+  if (!key) { toast('请输入API Key'); return; }
+  localStorage.setItem('amap_key', key);
+  localStorage.setItem('amap_seccode', document.getElementById('apiSecCode').value.trim());
+  closeApiKeyModal();
+  initMap();
+}
+
+// ==================== 初始化 ====================
+window.onload = () => {
+  loadMarkers();
+  initMap();
+  initCalendar();
+};
+</script>
+</body>
+</html>
